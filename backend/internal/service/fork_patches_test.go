@@ -246,7 +246,7 @@ func TestForkPatch_AntigravityQuotaPrefersDailyForPaidAccount(t *testing.T) {
 		hitOrder = append(hitOrder, "daily:"+r.URL.Path)
 		switch r.URL.Path {
 		case "/v1internal:fetchAvailableModels":
-			_, _ = w.Write([]byte(`{"models":{"gemini-4-carbon-high":{"quotaInfo":{"remainingFraction":0.6,"resetTime":"2026-11-16T18:26:27Z"}}}}`))
+			_, _ = w.Write([]byte(`{"models":{"gemini-4-carbon-high":{"quotaInfo":{"remainingFraction":0.605,"resetTime":"2026-11-16T18:26:27Z"}}}}`))
 		case "/v1internal:retrieveUserQuotaSummary":
 			_, _ = w.Write([]byte(`{"groups":[{"displayName":"Gemini Models","buckets":[{"bucketId":"gemini-5h","window":"5h","remainingFraction":0.6,"resetTime":"2026-11-16T18:26:27Z"},{"bucketId":"gemini-weekly","window":"weekly","remainingFraction":0.5,"resetTime":"2026-11-23T03:26:27Z"}]}]}`))
 		}
@@ -272,7 +272,7 @@ func TestForkPatch_AntigravityQuotaPrefersDailyForPaidAccount(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "ULTRA", res.UsageInfo.SubscriptionTier)
 	require.Contains(t, res.UsageInfo.AntigravityQuota, "gemini-4-carbon-high")
-	require.Equal(t, 40, res.UsageInfo.AntigravityQuota["gemini-4-carbon-high"].Utilization)
+	require.InDelta(t, 39.5, res.UsageInfo.AntigravityQuota["gemini-4-carbon-high"].Utilization, 0.01)
 	require.Len(t, res.UsageInfo.AntigravityQuotaGroups, 1)
 	require.InDelta(t, 40.0, res.UsageInfo.AntigravityQuotaGroups[0].Windows[0].Utilization, 0.01)
 	require.Equal(t, []string{
