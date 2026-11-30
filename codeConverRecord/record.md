@@ -1,5 +1,9 @@
 # 执行记录
 
+## 2026-11-30 同步官方 v0.2.26
+
+- 已发布 [v0.2.26-p1](https://github.com/PIPIPIKa/sub2api/releases/tag/v0.2.26-p1)，五份安装包下载校验通过，GHCR 版本标签和 latest 指向同一双架构镜像。协议收尾、额度耗尽及计费变化见[升级影响与验证记录](03-execution/20261130-upstream-v0.2.26.md)。
+
 ## 2026-11-28 同步官方 v0.2.25
 
 - 已从官方稳定标签发布 [v0.2.25-p1](https://github.com/PIPIPIKa/sub2api/releases/tag/v0.2.25-p1)。五份安装包均已下载并验证 SHA-256，GHCR 的版本标签及 latest 指向同一双架构镜像。[同步与验证记录](03-execution/20261128-upstream-v0.2.25.md)
