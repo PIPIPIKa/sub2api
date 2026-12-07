@@ -1,5 +1,9 @@
 # 执行记录
 
+## 2026-12-07 同步官方 v0.2.28
+
+- 已发布 [v0.2.28-p2](https://github.com/PIPIPIKa/sub2api/releases/tag/v0.2.28-p2)，包含 v0.2.27、v0.2.28 及 Antigravity 额度查询修正。五份安装包和双架构镜像验证通过，发布后[稳定版巡检](https://github.com/PIPIPIKa/sub2api/actions/runs/47802150287)显示已跟进。[升级影响与核验记录](03-execution/20261207-upstream-v0.2.28.md)
+
 ## 2026-12-07 官方稳定版检查
 
 - 最近五次定时同步中，前三次因自动任务无权推送工作流文件而失败，后两次因网关和 Codex 模型目录出现合并冲突而中止。[最近失败任务](https://github.com/PIPIPIKa/sub2api/actions/runs/47783461825)
