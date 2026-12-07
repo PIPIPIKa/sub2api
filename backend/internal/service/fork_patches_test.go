@@ -28,6 +28,7 @@ func TestForkPatch_CodexDuplicateBareAliases(t *testing.T) {
 		[]string{"gpt-6", "gpt-6-astra", "gpt-5.6", "gpt-5.6-sol"},
 		nil,
 		false,
+		false,
 	)
 	require.NoError(t, err)
 	require.False(t, changed)
