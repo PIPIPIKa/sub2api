@@ -58,15 +58,20 @@ func (f *AntigravityQuotaFetcher) FetchQuota(ctx context.Context, account *Accou
 		return nil, fmt.Errorf("create antigravity client failed: %w", err)
 	}
 
-	tierRaw, tierNormalized, loadResp := f.fetchSubscriptionTier(ctx, client, accessToken)
-	// Older accounts may lack a stored plan. Use the live tier only for those accounts.
-	paid := accountHasAntigravityPaidTier(account)
-	if strings.TrimSpace(account.GetCredential("plan_type")) == "" {
-		paid = antigravity.IsPaidPlanType(tierRaw) || antigravity.IsPaidPlanType(tierNormalized)
-	}
-	baseURL := antigravityForwardBaseURLForTier(paid)
+	baseURL := resolveAntigravityForwardBaseURL(account)
 	if baseURL == "" {
 		return nil, errors.New("no antigravity base url configured")
+	}
+	var tierRaw, tierNormalized string
+	var loadResp *antigravity.LoadCodeAssistResponse
+	paidURL := antigravityForwardBaseURLForTier(true)
+	// Only legacy accounts whose endpoint depends on the live tier need this lookup before quota.
+	needTierForRouting := strings.TrimSpace(account.GetCredential("plan_type")) == "" && paidURL != baseURL
+	if needTierForRouting {
+		tierRaw, tierNormalized, loadResp = f.fetchSubscriptionTier(ctx, client, accessToken)
+		if antigravity.IsPaidPlanType(tierRaw) || antigravity.IsPaidPlanType(tierNormalized) {
+			baseURL = paidURL
+		}
 	}
 
 	// Query the same endpoint that receives forwarded requests for this account (daily for
@@ -94,7 +99,9 @@ func (f *AntigravityQuotaFetcher) FetchQuota(ctx context.Context, account *Accou
 		return nil, err
 	}
 
-	// 转换为 UsageInfo
+	if !needTierForRouting {
+		tierRaw, tierNormalized, loadResp = f.fetchSubscriptionTier(ctx, client, accessToken)
+	}
 	usageInfo := f.buildUsageInfo(modelsResp, tierRaw, tierNormalized, loadResp)
 
 	// The per-group 5-hour and weekly windows. Not on the critical path: without them the

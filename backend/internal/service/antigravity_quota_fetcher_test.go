@@ -695,11 +695,9 @@ func TestFetchQuota_QueriesForwardEndpoint(t *testing.T) {
 func TestFetchQuota_PaidAccountDoesNotFallbackToProdQuotaOnDailyFailure(t *testing.T) {
 	t.Setenv(antigravityForwardBaseURLEnv, "")
 
-	var prodQuotaHits int
-	prodServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/v1internal:fetchAvailableModels" || r.URL.Path == "/v1internal:retrieveUserQuotaSummary" {
-			prodQuotaHits++
-		}
+	var prodHits int
+	prodServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		prodHits++
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"models":{"gemini-3-flash":{"quotaInfo":{"remainingFraction":1}}}}`))
 	}))
@@ -731,5 +729,5 @@ func TestFetchQuota_PaidAccountDoesNotFallbackToProdQuotaOnDailyFailure(t *testi
 		},
 	}, "")
 	require.Error(t, err)
-	require.Zero(t, prodQuotaHits, "paid account quota query must not silently fall back to prod")
+	require.Zero(t, prodHits, "known paid plan must not query prod on daily quota failure")
 }
