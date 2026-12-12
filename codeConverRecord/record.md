@@ -1,5 +1,9 @@
 # 执行记录
 
+## 2026-12-12 GPT-6.3 Astra 适配
+
+- 从维护者 PR #9376 移植 GPT-6.3 Astra 的目录、转发、推理策略和计费适配，纳入 fork v0.2.28-p3。已通过[主分支完整 CI](https://github.com/PIPIPIKa/sub2api/actions/runs/48938001003)及安全扫描。[适配与核验记录](03-execution/20261212-gpt63-astra.md)
+
 ## 2026-12-07 同步官方 v0.2.28
 
 - 已发布 [v0.2.28-p2](https://github.com/PIPIPIKa/sub2api/releases/tag/v0.2.28-p2)，包含 v0.2.27、v0.2.28 及 Antigravity 额度查询修正。五份安装包和双架构镜像验证通过，发布后[稳定版巡检](https://github.com/PIPIPIKa/sub2api/actions/runs/47802150287)显示已跟进。[升级影响与核验记录](03-execution/20261207-upstream-v0.2.28.md)
