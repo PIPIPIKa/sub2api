@@ -24,6 +24,7 @@ export interface PromptAuditConfig {
   enabled: boolean
   blocking_enabled: boolean
   blocking_latest_turn_only: boolean
+  async_agent_mode?: boolean
   store_pass_events: boolean
   effective_mode: PromptAuditMode
   strategy: 'priority'
@@ -40,6 +41,7 @@ export interface PromptAuditConfig {
 }
 
 export interface PromptAuditDraft extends Omit<PromptAuditConfig, 'endpoints'> {
+  async_agent_mode: boolean
   endpoints: PromptAuditEndpointDraft[]
 }
 
@@ -48,6 +50,7 @@ export interface PromptAuditUpdateRequest {
   enabled: boolean
   blocking_enabled: boolean
   blocking_latest_turn_only: boolean
+  async_agent_mode: boolean
   store_pass_events: boolean
   strategy: 'priority'
   worker_count: number

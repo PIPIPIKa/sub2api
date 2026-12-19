@@ -3,6 +3,7 @@ package securityaudit
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -172,12 +173,15 @@ func (r *Runner) processJob(ctx context.Context, workerID int, cfg ActiveConfig,
 	}
 	// The job row only carries redacted metadata; the full prompt for the audit
 	// event is reconstructed here from the transient scan payload.
-	job.Snapshot.FullPrompt = FullPromptFromScanText(scanText)
 	endpoints := cfg.EnabledEndpoints()
 	if len(endpoints) == 0 {
 		return r.finishFailure(ctx, job, &GuardError{Code: "no_enabled_endpoint", Retryable: true})
 	}
-	chunks := SplitRunes(scanText, minimumInputLimit(endpoints))
+	chunks, roles, full, err := asyncChunks(scanText, minimumInputLimit(endpoints))
+	if err != nil {
+		return r.finishFailure(ctx, job, &GuardError{Code: "payload_invalid", Cause: err})
+	}
+	job.Snapshot.FullPrompt = full
 	results := make([]*NormalizedResult, 0, len(chunks))
 	started := r.clock.Now()
 	for index, chunk := range chunks {
@@ -197,8 +201,16 @@ func (r *Runner) processJob(ctx context.Context, workerID int, cfg ActiveConfig,
 			r.observeAsyncFailure(scanErr, r.clock.Now().Sub(started))
 			return r.finishFailure(ctx, job, scanErr)
 		}
+		chunkFields := map[string]any{"worker_id": workerID, "chunk_index": index + 1, "chunk_total": len(chunks), "guard_endpoint_id": result.GuardEndpointID, "latency_ms": r.clock.Now().Sub(chunkStarted).Milliseconds(), "status": "completed"}
+		if roles != nil {
+			applyAgentVerdict(result, roles[index], index+1)
+			chunkFields["scan_role"] = roles[index]
+			chunkFields["guard_safety"] = result.Safety
+			chunkFields["guard_jailbreak"] = slices.Contains(result.MatchedScanners, "jailbreak")
+		}
 		results = append(results, result)
-		LogInfo(EventChunkCompleted, mergeLogFields(baseFields, map[string]any{"worker_id": workerID, "chunk_index": index + 1, "chunk_total": len(chunks), "guard_endpoint_id": result.GuardEndpointID, "action": result.Action, "latency_ms": r.clock.Now().Sub(chunkStarted).Milliseconds(), "status": "completed"}))
+		chunkFields["action"] = result.Action
+		LogInfo(EventChunkCompleted, mergeLogFields(baseFields, chunkFields))
 		if result.Action == ActionBlock {
 			break
 		}

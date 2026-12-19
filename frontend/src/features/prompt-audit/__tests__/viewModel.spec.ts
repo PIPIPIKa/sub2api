@@ -63,6 +63,17 @@ describe('Prompt Audit view model', () => {
     expect(buildUpdateRequest(draft)).toMatchObject({ blocking_latest_turn_only: true })
   })
 
+  it('defaults missing Agent mode to off and saves it independently of the blocking scope', () => {
+    const legacy = configToDraft(config())
+    expect(legacy.async_agent_mode).toBe(false)
+    expect(buildUpdateRequest(legacy).async_agent_mode).toBe(false)
+    const draft = configToDraft({ ...config(), async_agent_mode: true })
+    expect(draftFingerprint(draft)).not.toBe(draftFingerprint(legacy))
+    expect(buildUpdateRequest(draft)).toMatchObject({ async_agent_mode: true, blocking_latest_turn_only: false })
+    draft.blocking_enabled = true
+    expect(buildUpdateRequest(draft)).toMatchObject({ async_agent_mode: true, blocking_enabled: true })
+  })
+
   it('tracks dirty state from the full normalized save payload', () => {
     const original = configToDraft(config())
     const changed = configToDraft(config())

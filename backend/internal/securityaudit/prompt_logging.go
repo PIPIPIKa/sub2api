@@ -48,6 +48,7 @@ var knownLogEvents = map[string]struct{}{
 }
 
 var allowedLogFields = map[string]struct{}{
+	"scan_role": {}, "guard_safety": {}, "guard_jailbreak": {},
 	"request_id": {}, "user_id": {}, "api_key_id": {}, "group_id": {}, "provider": {},
 	"protocol": {}, "endpoint": {}, "model": {}, "job_id": {}, "event_id": {},
 	"config_version": {}, "guard_endpoint_id": {}, "decision": {}, "risk_level": {},

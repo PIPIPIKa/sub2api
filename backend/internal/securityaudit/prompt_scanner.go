@@ -15,17 +15,22 @@ func SplitRunes(value string, limit int) []string {
 	segments := strings.Split(value, promptAuditPrioritySeparator)
 	chunks := make([]string, 0, len(segments))
 	for _, segment := range segments {
-		start, count := 0, 0
-		for end := range segment {
-			if count == limit {
-				chunks = append(chunks, promptScanChunk(segment[start:end]))
-				start, count = end, 0
-			}
-			count++
+		chunks = appendRuneChunks(chunks, segment, limit)
+	}
+	return chunks
+}
+
+func appendRuneChunks(chunks []string, segment string, limit int) []string {
+	start, count := 0, 0
+	for end := range segment {
+		if count == limit {
+			chunks = append(chunks, promptScanChunk(segment[start:end]))
+			start, count = end, 0
 		}
-		if start < len(segment) {
-			chunks = append(chunks, promptScanChunk(segment[start:]))
-		}
+		count++
+	}
+	if start < len(segment) {
+		chunks = append(chunks, promptScanChunk(segment[start:]))
 	}
 	return chunks
 }
@@ -79,6 +84,11 @@ func AggregateResults(results []*NormalizedResult, latency time.Duration) (*Norm
 		for scanner, score := range result.ScannerScores {
 			if score > aggregated.ScannerScores[scanner] {
 				aggregated.ScannerScores[scanner] = score
+				// Keep the source of the strongest hit when a later chunk
+				// upgrades the same category from a warning to critical.
+				if evidence := result.ScannerEvidence[scanner]; result.PolicyID == agentPolicyID && evidence != "" {
+					aggregated.ScannerEvidence[scanner] = RedactPreview(evidence, 160)
+				}
 			}
 		}
 		for scanner, evidence := range result.ScannerEvidence {

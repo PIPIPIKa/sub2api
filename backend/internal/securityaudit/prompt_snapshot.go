@@ -34,8 +34,7 @@ func ExtractPromptSnapshot(req Request) (PromptSnapshot, error) {
 }
 
 // ExtractBlockingPromptSnapshot builds the narrow, low-latency blocking input
-// when configured. Asynchronous auditing always uses ExtractPromptSnapshot so
-// the complete client-controlled transcript is retained for review.
+// when configured. The optional asynchronous agent policy is independent.
 func ExtractBlockingPromptSnapshot(req Request, latestTurnOnly bool) (PromptSnapshot, error) {
 	return extractPromptSnapshot(req, latestTurnOnly)
 }
@@ -54,6 +53,10 @@ func extractPromptSnapshot(req Request, latestTurnOnly bool) (PromptSnapshot, er
 		return PromptSnapshot{}, ErrNoPromptText
 	}
 	scanText, metadataText := buildPrioritizedScanText(segments)
+	return makePromptSnapshot(req, scanText, metadataText, len(segments)), nil
+}
+
+func makePromptSnapshot(req Request, scanText, metadataText string, messageCount int) PromptSnapshot {
 	digest := sha256.Sum256([]byte(metadataText))
 	stage := strings.TrimSpace(req.Stage)
 	if stage == "" {
@@ -66,9 +69,9 @@ func extractPromptSnapshot(req Request, latestTurnOnly bool) (PromptSnapshot, er
 		Endpoint: req.Endpoint, Protocol: req.Protocol, Model: req.Model,
 		PromptHash: hex.EncodeToString(digest[:]), RedactedPreview: BuildPromptPreview(metadataText, DefaultPromptPreviewMaxRunes),
 		FullPrompt:   BuildFullPrompt(metadataText, DefaultFullPromptMaxRunes),
-		PromptLength: utf8.RuneCountInString(metadataText), MessageCount: len(segments), Stage: stage,
+		PromptLength: utf8.RuneCountInString(metadataText), MessageCount: messageCount, Stage: stage,
 		ScanText: scanText,
-	}, nil
+	}
 }
 
 // DefaultPromptPreviewMaxRunes caps how much sanitized prompt text may be

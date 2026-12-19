@@ -35,14 +35,45 @@ func TestDefaultConfigIsOff(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, storage.Enabled)
 	require.False(t, storage.BlockingLatestTurnOnly)
+	require.False(t, storage.AsyncAgentMode)
 	active, err := ActiveFromStorage(storage, true, prefixEncryptor{})
 	require.NoError(t, err)
 	require.Equal(t, ModeOff, active.EffectiveMode())
 	require.Equal(t, AllScannerIDs, storage.Scanners)
 	publicJSON, err := json.Marshal(PublicFromStorage(storage, true, nil))
 	require.NoError(t, err)
+	require.Contains(t, string(publicJSON), `"async_agent_mode":false`)
 	require.Contains(t, string(publicJSON), `"group_ids":[]`)
 	require.Contains(t, string(publicJSON), `"endpoints":[]`)
+}
+
+func TestAsyncAgentModeConfigRoundTrip(t *testing.T) {
+	manager := &ConfigManager{encryptor: prefixEncryptor{}, encryptionKeyConfigured: true}
+	var req UpdateConfigRequest
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"expected_config_version":1, "enabled":true, "async_agent_mode":true,
+		"strategy":"priority", "worker_count":1, "queue_capacity":10, "scanners":["jailbreak"],
+		"all_groups":true, "endpoints":[{"id":"one","name":"Guard","base_url":"http://127.0.0.1:8080",
+		"timeout_ms":1000,"input_limit":4000,"enabled":true}]
+	}`), &req))
+	next, err := manager.buildNextStorage(DefaultStorageConfig(), req, 9)
+	require.NoError(t, err)
+	raw, err := json.Marshal(next)
+	require.NoError(t, err)
+	require.Contains(t, string(raw), `"async_agent_mode":true`)
+	reloaded, err := ParseStorageConfig(string(raw))
+	require.NoError(t, err)
+	require.Contains(t, changeSummary(reloaded), `"async_agent_mode":true`)
+	active, err := ActiveFromStorage(reloaded, true, prefixEncryptor{})
+	require.NoError(t, err)
+	require.Equal(t, ModeAsync, active.EffectiveMode())
+	require.True(t, active.AsyncAgentMode)
+	require.False(t, active.BlockingLatestTurnOnly)
+	public := PublicFromStorage(reloaded, true, nil)
+	publicJSON, err := json.Marshal(public)
+	require.NoError(t, err)
+	require.Contains(t, string(publicJSON), `"async_agent_mode":true`)
+	require.Equal(t, true, configAuditFields(req, &public)["async_agent_mode"])
 }
 
 func TestBlockingLatestTurnOnlyConfigRoundTrip(t *testing.T) {
@@ -63,8 +94,10 @@ func TestBlockingLatestTurnOnlyConfigRoundTrip(t *testing.T) {
 	active, err := ActiveFromStorage(next, true, prefixEncryptor{})
 	require.NoError(t, err)
 	require.True(t, active.BlockingLatestTurnOnly)
+	require.False(t, active.AsyncAgentMode)
 	public := PublicFromStorage(next, true, nil)
 	require.True(t, public.BlockingLatestTurnOnly)
+	require.False(t, public.AsyncAgentMode)
 }
 
 func TestConfigRejectsBlockingWithoutAudit(t *testing.T) {

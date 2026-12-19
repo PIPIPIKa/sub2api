@@ -54,6 +54,22 @@
       </div>
 
       <div class="space-y-4 rounded-xl border border-gray-200 p-4 dark:border-dark-700/60 dark:bg-dark-900/20 sm:p-5">
+        <div class="border-b border-gray-100 pb-4 dark:border-dark-800">
+          <div class="flex items-center justify-between gap-3">
+            <label for="prompt-audit-async-agent-mode" class="text-sm font-medium text-gray-900 dark:text-white">{{ t('admin.promptAudit.policy.asyncAgentMode') }}</label>
+            <Toggle
+              id="prompt-audit-async-agent-mode"
+              data-test="async-agent-mode-toggle"
+              class="disabled:cursor-not-allowed disabled:opacity-50"
+              :aria-label="t('admin.promptAudit.policy.asyncAgentMode')"
+              aria-describedby="prompt-audit-async-agent-hint"
+              :model-value="draft.async_agent_mode"
+              :disabled="!draft.enabled || draft.blocking_enabled"
+              @update:model-value="patch({ async_agent_mode: $event })"
+            />
+          </div>
+          <p id="prompt-audit-async-agent-hint" class="mt-1.5 text-xs leading-5 text-gray-500 dark:text-dark-300">{{ t('admin.promptAudit.policy.asyncAgentModeHint') }}</p>
+        </div>
         <label class="block text-sm text-gray-700 dark:text-dark-200">
           <span>{{ t('admin.promptAudit.policy.workerCount') }}</span>
           <input :value="draft.worker_count" type="number" min="1" max="32" class="input mt-1.5 w-full" :aria-label="t('admin.promptAudit.policy.workerCount')" @input="patch({ worker_count: Number(($event.target as HTMLInputElement).value) })" />
@@ -74,6 +90,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import Toggle from '@/components/common/Toggle.vue'
 import type { PromptAuditDraft, PromptAuditGroup } from '../types'
 import { cloneData, SCANNER_CATALOG } from '../viewModel'
 

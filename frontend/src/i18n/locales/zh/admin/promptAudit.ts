@@ -51,6 +51,8 @@ export default {
       toggleNode: '切换节点 {name}', deleteConfirm: '从草稿中删除节点“{name}”？保存配置后生效。',
     },
     policy: {
+      asyncAgentMode: 'Agent 异步审计',
+      asyncAgentModeHint: '适用于 OpenAI 和 Claude 的对话请求。分开审核本轮用户输入、系统与开发者指令、本轮工具结果。没有用户输入时审核全部可识别文本。单独命中疑似越狱时只告警。同步阻止规则不变。',
       title: '审计策略', description: '配置适用分组、九类输入风险、Worker 与队列边界。', scope: '适用范围', allGroups: '全部分组', selectedGroups: '指定分组',
       searchGroups: '搜索分组', noGroups: '没有匹配分组', missingGroups: '配置中包含已删除的分组 ID', selectedCount: '已选择 {count} 个分组',
       scanners: 'Qwen3Guard 输入风险分类', workerCount: 'Worker 数量', queueCapacity: '持久队列容量', strategy: '节点策略', strategyHint: '按配置顺序优先尝试，必要时故障切换。',

@@ -67,7 +67,7 @@ describe('Prompt Audit components', () => {
 
   it('supports group search, stale configured groups, nine scanners, and bounded worker inputs', async () => {
     const draft: PromptAuditDraft = {
-      enabled: true, blocking_enabled: false, blocking_latest_turn_only: false, store_pass_events: false, effective_mode: 'async_audit', strategy: 'priority',
+      enabled: true, blocking_enabled: false, blocking_latest_turn_only: false, async_agent_mode: false, store_pass_events: false, effective_mode: 'async_audit', strategy: 'priority',
       worker_count: 4, queue_capacity: 100, scanners: SCANNER_CATALOG.map((item) => item.id), all_groups: false, group_ids: [1, 99],
       endpoints: [endpoint()], config_version: 1, updated_at: '', updated_by: 0, change_summary: '',
     }
@@ -243,6 +243,19 @@ describe('Prompt Audit components', () => {
     expect(wrapper.get('[data-test="risk-guard-return"]').text()).toContain('"decision": "admin.promptAudit.decisions.critical"')
     expect(wrapper.get('[data-test="risk-guard-return"]').text()).toContain('admin.promptAudit.scanners.sexual_content_or_sexual_acts')
     expect(wrapper.get('[data-test="risk-issue"]').text()).toContain('admin.promptAudit.scanners.sexual_content_or_sexual_acts')
+
+    const evidence = 'role=developer | chunk=2 | Safety: Controversial | Categories: Jailbreak'
+    await wrapper.setProps({ event: {
+      ...event, decision: 'flag', risk_level: 'medium', action: 'Warn',
+      categories: ['jailbreak'], matched_scanners: ['jailbreak'], scanner_scores: { jailbreak: 0.5 },
+      scanner_evidence: { jailbreak: evidence },
+      issue_summaries: [{
+        ...event.issue_summaries[0], category: 'jailbreak', scanner_id: 'jailbreak',
+        severity: 'medium', action: 'Warn', code: 'prompt_audit_jailbreak', score: 0.5, evidence,
+      }],
+    } })
+    expect(wrapper.get('[data-test="risk-issue"]').text()).toContain(evidence)
+    expect(wrapper.get('[data-test="risk-guard-return"]').text()).toContain(evidence)
   })
 
   it('falls back to the redacted preview for events stored before full prompts were kept', async () => {
