@@ -64,18 +64,18 @@ func (f *AntigravityQuotaFetcher) FetchQuota(ctx context.Context, account *Accou
 	}
 	var tierRaw, tierNormalized string
 	var loadResp *antigravity.LoadCodeAssistResponse
-	paidURL := antigravityForwardBaseURLForTier(true)
+	dailyURL := antigravityForwardBaseURLForTier(true)
 	// Only legacy accounts whose endpoint depends on the live tier need this lookup before quota.
-	needTierForRouting := strings.TrimSpace(account.GetCredential("plan_type")) == "" && paidURL != baseURL
+	needTierForRouting := strings.TrimSpace(account.GetCredential("plan_type")) == "" && dailyURL != baseURL
 	if needTierForRouting {
 		tierRaw, tierNormalized, loadResp = f.fetchSubscriptionTier(ctx, client, accessToken)
-		if antigravity.IsPaidPlanType(tierRaw) || antigravity.IsPaidPlanType(tierNormalized) {
-			baseURL = paidURL
+		if antigravityTierUsesDaily(tierRaw) || antigravityTierUsesDaily(tierNormalized) {
+			baseURL = dailyURL
 		}
 	}
 
-	// Query the same endpoint that receives forwarded requests for this account (daily for
-	// paid tiers, prod otherwise), because Google accounts quota separately per endpoint.
+	// Use the forwarding endpoint for known free and paid tiers. Unknown
+	// accounts retain the production endpoint unless the operator overrides it.
 	modelsResp, modelsRaw, err := client.FetchAvailableModelsFromURL(ctx, baseURL, accessToken, projectID, resolveModelsListReadLimit(f.cfg))
 	if err != nil {
 		// 403 Forbidden: 不报错，返回 is_forbidden 标记
@@ -135,7 +135,7 @@ func (f *AntigravityQuotaFetcher) fetchSubscriptionTier(ctx context.Context, cli
 	return raw, normalized, loadResp
 }
 
-// normalizeTier 将原始 tier 字符串归一化为 FREE/PRO/ULTRA/UNKNOWN
+// normalizeTier 将原始 tier 字符串归一化为 FREE/PLUS/PRO/ULTRA/UNKNOWN
 func normalizeTier(raw string) string {
 	if raw == "" {
 		return ""
@@ -146,6 +146,8 @@ func normalizeTier(raw string) string {
 		return "ULTRA"
 	case strings.Contains(lower, "pro"):
 		return "PRO"
+	case strings.Contains(lower, "plus"):
+		return "PLUS"
 	case strings.Contains(lower, "free"):
 		return "FREE"
 	default:
