@@ -8,8 +8,10 @@ import (
 	"time"
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
+	dbaccount "github.com/Wei-Shaw/sub2api/ent/account"
 	"github.com/Wei-Shaw/sub2api/ent/proxy"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/mihomo"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 
@@ -184,12 +186,22 @@ func updateProxyAndInvalidateProbeSnapshots(ctx context.Context, client *dbent.C
 	if err != nil {
 		return nil, err
 	}
-	if currentIdentity == proxyProbeIdentityFromService(proxyIn) {
-		return updated, nil
+	var accountIDs []int64
+	if currentIdentity != proxyProbeIdentityFromService(proxyIn) {
+		accountIDs, err = invalidateProxyProbeSnapshots(ctx, client, proxyIn.ID)
+		if err != nil {
+			return nil, err
+		}
 	}
-	accountIDs, err := invalidateProxyProbeSnapshots(ctx, client, proxyIn.ID)
-	if err != nil {
-		return nil, err
+	if mihomo.IsProtocol(proxyIn.Protocol) {
+		// Cached accounts include the full proxy and expiry. Refresh all bound
+		// accounts, including OAuth and API keys without billing snapshots.
+		accountIDs, err = client.Account.Query().
+			Where(dbaccount.ProxyIDEQ(proxyIn.ID), dbaccount.DeletedAtIsNil()).
+			IDs(ctx)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if err := enqueueProxyProbeAccountChanges(ctx, client, accountIDs); err != nil {
 		return nil, err

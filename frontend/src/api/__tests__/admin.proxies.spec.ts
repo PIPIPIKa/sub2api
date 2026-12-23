@@ -1,9 +1,34 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { get } = vi.hoisted(() => ({ get: vi.fn() }))
-vi.mock('@/api/client', () => ({ apiClient: { get } }))
+const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
+vi.mock('@/api/client', () => ({ apiClient: { get, post } }))
 
-import { getAll, getAllWithCount, list } from '@/api/admin/proxies'
+import { getAll, getAllWithCount, list, mihomoStatus, previewMihomo } from '@/api/admin/proxies'
+
+describe('Mihomo admin API', () => {
+  it('returns status even when no node has been added yet', async () => {
+    const data = { enabled: true, running: false, nodes: 0 }
+    get.mockResolvedValueOnce({ data })
+    await expect(mihomoStatus()).resolves.toEqual(data)
+    expect(get).toHaveBeenCalledWith('/admin/proxies/mihomo/status')
+  })
+
+  it('keeps sensitive URLs inside the password field and forwards cancellation', async () => {
+    const password = 'https://subscribe.example/sub?token=private-test-value'
+    const data = { proxies: [], invalid: 1, duplicate: 0 }
+    const { signal } = new AbortController()
+    post.mockResolvedValueOnce({ data })
+    await expect(previewMihomo(password, signal)).resolves.toEqual(data)
+    expect(post).toHaveBeenCalledWith('/admin/proxies/mihomo/preview', { password }, { signal })
+  })
+
+  it('rejects invalid successful responses from older servers', async () => {
+    get.mockResolvedValueOnce({ data: '<html>App</html>' })
+    post.mockResolvedValueOnce({ data: { proxies: null } })
+    await expect(mihomoStatus()).rejects.toThrow('Invalid Mihomo status')
+    await expect(previewMihomo('invalid')).rejects.toThrow('Invalid Mihomo preview')
+  })
+})
 
 describe.each([
   { name: 'paginated list', load: () => list(), wrap: (items: unknown[]) => ({ items, total: items.length, pages: 1 }) },

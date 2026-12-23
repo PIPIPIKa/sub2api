@@ -1,0 +1,14 @@
+# Overlay for deploy/docker-compose*.yml. Select an image that includes the adapter.
+services:
+  sub2api:
+    image: ${SUB2API_MIHOMO_IMAGE:?Set SUB2API_MIHOMO_IMAGE to the application image built with the Mihomo integration}
+    environment:
+      SUB2API_MIHOMO_BIN: /usr/local/bin/mihomo
+      SUB2API_MIHOMO_PORT_BASE: "${SUB2API_MIHOMO_PORT_BASE:-24000}"
+    volumes:
+      - type: bind
+        source: ${MIHOMO_HOST_BIN:-/usr/local/libexec/sub2api/mihomo-v1.19.35}
+        target: /usr/local/bin/mihomo
+        read_only: true
+        bind:
+          create_host_path: false

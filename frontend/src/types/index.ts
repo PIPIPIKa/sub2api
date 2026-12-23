@@ -956,7 +956,31 @@ export type KnownAccountPlatform = 'anthropic' | 'openai' | 'gemini' | 'antigrav
 export type AccountPlatform = KnownAccountPlatform | (string & {})
 export type AccountType = 'oauth' | 'setup-token' | 'apikey' | 'upstream' | 'bedrock' | 'service_account'
 export type OAuthAddMethod = 'oauth' | 'setup-token'
-export type ProxyProtocol = 'http' | 'https' | 'socks5' | 'socks5h'
+export type MihomoProtocol = 'ss' | 'vmess' | 'vless' | 'trojan' | 'hysteria2' | 'tuic'
+export type ProxyProtocol = 'http' | 'https' | 'socks5' | 'socks5h' | MihomoProtocol
+
+export interface MihomoStatus {
+  enabled: boolean
+  running: boolean
+  nodes: number
+  error?: string
+}
+
+export interface MihomoNode {
+  name: string
+  protocol: MihomoProtocol
+  host: string
+  port: number
+  username: string
+  /** Sensitive share link. Only available during preview and submission. */
+  password: string
+}
+
+export interface MihomoPreview {
+  proxies: MihomoNode[]
+  invalid: number
+  duplicate: number
+}
 
 // Claude Model type (returned by /v1/models and account models API)
 export interface ClaudeModel {

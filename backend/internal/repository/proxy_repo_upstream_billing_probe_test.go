@@ -111,6 +111,40 @@ func TestProxyUpdateSkipsProbeInvalidationForNonIdentityChange(t *testing.T) {
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
+func TestMihomoProxyUpdateRefreshesAccountsWithoutBillingSnapshots(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	client := dbent.NewClient(dbent.Driver(entsql.OpenDB(dialect.Postgres, db)))
+	t.Cleanup(func() { _ = client.Close() })
+	const link = "trojan://replacement@relay.example:8080"
+	mock.ExpectBegin()
+	mock.ExpectQuery("(?s)SELECT protocol, host, port.*FOR NO KEY UPDATE").
+		WithArgs(int64(9)).
+		WillReturnRows(sqlmock.NewRows([]string{"protocol", "host", "port", "username", "password", "status"}).
+			AddRow("trojan", "relay.example", 8080, "", "trojan://first@relay.example:8080", service.StatusActive))
+	mock.ExpectExec(`(?s)UPDATE "proxies" SET`).WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectQuery(`(?s)SELECT .* FROM "proxies" WHERE "id" = \$1`).
+		WithArgs(int64(9)).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "protocol", "host", "port", "password", "status"}).
+			AddRow(9, "relay", "trojan", "relay.example", 8080, link, service.StatusActive))
+	mock.ExpectQuery(`(?s)UPDATE accounts.*RETURNING id`).WithArgs(int64(9)).
+		WillReturnRows(sqlmock.NewRows([]string{"id"}))
+	mock.ExpectQuery(`(?s)SELECT .* FROM "accounts" WHERE .*"proxy_id" = \$1.*"deleted_at" IS NULL`).
+		WithArgs(int64(9)).
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(int64(77)))
+	mock.ExpectExec("INSERT INTO scheduler_outbox").
+		WithArgs(service.SchedulerOutboxEventAccountBulkChanged, nil, nil, accountIDsPayloadMatcher{want: []int64{77}}).
+		WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectCommit()
+	repo := newProxyRepositoryWithSQL(client, db)
+	err = repo.Update(t.Context(), &service.Proxy{
+		ID: 9, Name: "relay", Protocol: "trojan", Host: "relay.example",
+		Port: 8080, Password: link, Status: service.StatusActive,
+	})
+	require.NoError(t, err)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
 func expectProxyUpdateReload(mock sqlmock.Sqlmock, id int64, host, username, password string) {
 	now := time.Now()
 	mock.ExpectQuery(`(?s)SELECT .* FROM "proxies" WHERE "id" = \$1`).

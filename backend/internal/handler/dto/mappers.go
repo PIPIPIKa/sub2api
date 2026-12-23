@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Wei-Shaw/sub2api/internal/pkg/mihomo"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 )
 
@@ -580,10 +581,13 @@ func ProxyFromServiceAdmin(p *service.Proxy) *AdminProxy {
 	if base == nil {
 		return nil
 	}
-	return &AdminProxy{
-		Proxy:    *base,
-		Password: p.Password,
+	out := &AdminProxy{Proxy: *base}
+	// A managed password is a complete share URI. Only the step-up protected
+	// backup/export path may return it; edit forms omit unchanged secrets.
+	if !mihomo.IsProtocol(p.Protocol) {
+		out.Password = p.Password
 	}
+	return out
 }
 
 // ProxyWithAccountCountFromServiceAdmin converts a service ProxyWithAccountCount to AdminProxyWithAccountCount DTO.

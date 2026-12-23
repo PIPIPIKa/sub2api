@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/handler/dto"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/mihomo"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 
@@ -28,7 +29,7 @@ func NewProxyHandler(adminService service.AdminService) *ProxyHandler {
 // CreateProxyRequest represents create proxy request
 type CreateProxyRequest struct {
 	Name           string `json:"name" binding:"required"`
-	Protocol       string `json:"protocol" binding:"required,oneof=http https socks5 socks5h"`
+	Protocol       string `json:"protocol" binding:"required,oneof=http https socks5 socks5h ss vmess vless trojan hysteria2 tuic"`
 	Host           string `json:"host" binding:"required"`
 	Port           int    `json:"port" binding:"required,min=1,max=65535"`
 	Username       string `json:"username"`
@@ -42,7 +43,7 @@ type CreateProxyRequest struct {
 // UpdateProxyRequest represents update proxy request
 type UpdateProxyRequest struct {
 	Name           string                 `json:"name"`
-	Protocol       string                 `json:"protocol" binding:"omitempty,oneof=http https socks5 socks5h"`
+	Protocol       string                 `json:"protocol" binding:"omitempty,oneof=http https socks5 socks5h ss vmess vless trojan hysteria2 tuic"`
 	Host           string                 `json:"host"`
 	Port           int                    `json:"port" binding:"omitempty,min=1,max=65535"`
 	Username       *string                `json:"username"`
@@ -345,7 +346,8 @@ func (h *ProxyHandler) GetProxyAccounts(c *gin.Context) {
 
 // BatchCreateProxyItem represents a single proxy in batch create request
 type BatchCreateProxyItem struct {
-	Protocol string `json:"protocol" binding:"required,oneof=http https socks5 socks5h"`
+	Name     string `json:"name" binding:"omitempty,max=100"`
+	Protocol string `json:"protocol" binding:"required,oneof=http https socks5 socks5h ss vmess vless trojan hysteria2 tuic"`
 	Host     string `json:"host" binding:"required"`
 	Port     int    `json:"port" binding:"required,min=1,max=65535"`
 	Username string `json:"username"`
@@ -354,7 +356,7 @@ type BatchCreateProxyItem struct {
 
 // BatchCreateRequest represents batch create proxies request
 type BatchCreateRequest struct {
-	Proxies []BatchCreateProxyItem `json:"proxies" binding:"required,min=1"`
+	Proxies []BatchCreateProxyItem `json:"proxies" binding:"required,min=1,dive"`
 }
 
 // BatchCreate handles batch creating proxies
@@ -366,6 +368,28 @@ func (h *ProxyHandler) BatchCreate(c *gin.Context) {
 		return
 	}
 
+	// Validate the entire selection before the first insert. The preview
+	// is optional for API callers and cannot be trusted as validation.
+	managed := 0
+	for _, item := range req.Proxies {
+		if !mihomo.IsProtocol(item.Protocol) {
+			continue
+		}
+		managed++
+		if managed > maxSubscriptionNodes {
+			response.BadRequest(c, "Import at most 256 managed proxies at once")
+			return
+		}
+		e := mihomo.Entry{Protocol: item.Protocol, Host: strings.TrimSpace(item.Host), Port: item.Port, Raw: strings.TrimSpace(item.Password)}
+		if _, err := e.Validate(); err != nil || strings.TrimSpace(item.Username) != "" {
+			response.BadRequest(c, "Invalid or inconsistent Mihomo share link")
+			return
+		}
+	}
+	if managed > 0 && !mihomo.Status().Enabled {
+		response.BadRequest(c, "Configure SUB2API_MIHOMO_BIN before enabling a managed proxy")
+		return
+	}
 	created := 0
 	skipped := 0
 
@@ -388,9 +412,12 @@ func (h *ProxyHandler) BatchCreate(c *gin.Context) {
 			continue
 		}
 
-		// Create proxy with default name
+		name := strings.TrimSpace(item.Name)
+		if name == "" {
+			name = "default"
+		}
 		_, err = h.adminService.CreateProxy(c.Request.Context(), &service.CreateProxyInput{
-			Name:     "default",
+			Name:     name,
 			Protocol: protocol,
 			Host:     host,
 			Port:     item.Port,
@@ -398,7 +425,11 @@ func (h *ProxyHandler) BatchCreate(c *gin.Context) {
 			Password: password,
 		})
 		if err != nil {
-			// If creation fails due to duplicate, count as skipped
+			if mihomo.IsProtocol(protocol) {
+				response.ErrorFrom(c, err)
+				return
+			}
+			// Keep the previous skip behavior for native proxies.
 			skipped++
 			continue
 		}

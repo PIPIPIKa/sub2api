@@ -161,6 +161,28 @@ export default {
       // Batch import
       standardAdd: 'Standard Add',
       batchAdd: 'Quick Add',
+      mihomo: {
+        importTab: 'Nodes & feeds',
+        source: 'Node links or an HTTPS subscription URL',
+        sourcePlaceholder: 'Paste one subscription URL or one node link per line',
+        sourceHint: 'Supports SS, VMess, VLESS, Trojan, Hysteria2 and TUIC. Paste plain text, Base64 or a public HTTPS URL without redirects. Limit 256 entries and 1 MiB. Import again when the subscription changes.',
+        shareLink: 'Node share link',
+        replaceLink: 'Replace link for this protocol (optional)',
+        autoName: 'Leave blank to use the node name',
+        preview: 'Preview nodes',
+        parsing: 'Loading nodes…',
+        selected: '{count} of {total} selected',
+        empty: 'No supported nodes found. Check the links and protocols.',
+        previewFailed: 'Could not preview nodes. Check the input format and subscription availability.',
+        invalidLink: 'Paste one valid node link for the selected protocol.',
+        importSummary: 'Imported {created} nodes, skipped {skipped}',
+        checking: 'Checking Mihomo…',
+        unavailable: 'Mihomo status unavailable. Check that the server is up to date and try again.',
+        disabled: 'Mihomo is disabled on the server. Contact the administrator to enable it.',
+        error: 'Mihomo reported a problem. Check the server configuration.',
+        running: 'Mihomo is running with {count} nodes loaded.',
+        ready: 'Mihomo is enabled and will start when a node becomes active.'
+      },
       batchInput: 'Proxy List',
       batchInputPlaceholder:
         "Enter one proxy per line in the following formats:\nsocks5://user:pass{'@'}192.168.1.1:1080\nhttp://192.168.1.1:8080\nhttps://user:pass{'@'}proxy.example.com:443",

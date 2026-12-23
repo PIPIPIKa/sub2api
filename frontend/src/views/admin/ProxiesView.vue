@@ -125,7 +125,7 @@
           <template #cell-protocol="{ value }">
             <span
               v-if="value"
-              :class="['badge', value.startsWith('socks5') ? 'badge-primary' : 'badge-gray']"
+              :class="['badge', isMihomo(value) ? 'badge-success' : value.startsWith('socks5') ? 'badge-primary' : 'badge-gray']"
             >
               {{ value.toUpperCase() }}
             </span>
@@ -134,8 +134,8 @@
 
           <template #cell-address="{ row }">
             <div class="flex items-center gap-1.5">
-              <code class="code text-xs">{{ row.host }}:{{ row.port }}</code>
-              <div class="relative">
+              <code class="code text-xs">{{ addressOf(row) }}</code>
+              <div v-if="!isMihomo(row.protocol)" class="relative">
                 <button
                   type="button"
                   class="rounded p-0.5 text-gray-400 hover:text-primary-600 dark:hover:text-primary-400"
@@ -164,7 +164,8 @@
           </template>
 
           <template #cell-auth="{ row }">
-            <div v-if="row.username || row.password" class="flex items-center gap-1.5">
+            <span v-if="isMihomo(row.protocol)" class="text-xs text-gray-500 dark:text-gray-400">Mihomo</span>
+            <div v-else-if="row.username || row.password" class="flex items-center gap-1.5">
               <div class="flex flex-col text-xs">
                 <span v-if="row.username" class="text-gray-700 dark:text-gray-200">{{ row.username }}</span>
                 <span v-if="row.password" class="font-mono text-gray-500 dark:text-gray-400">
@@ -385,14 +386,15 @@
     >
       <!-- Tab Switch -->
       <div
-        class="mb-6 flex items-center justify-between gap-3 border-b border-gray-200 dark:border-dark-600"
+        class="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 dark:border-dark-600"
       >
-        <div class="flex min-w-0 shrink-0">
+        <div class="flex min-w-0 flex-wrap">
           <button
             type="button"
             @click="createMode = 'standard'"
+            :disabled="submitting"
             :class="[
-              '-mb-px border-b-2 px-4 py-2 text-sm font-medium transition-colors',
+              '-mb-px border-b-2 px-2 py-2 text-sm font-medium transition-colors sm:px-3',
               createMode === 'standard'
                 ? 'border-primary-500 text-primary-600 dark:text-primary-400'
                 : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'
@@ -404,8 +406,9 @@
           <button
             type="button"
             @click="createMode = 'batch'"
+            :disabled="submitting"
             :class="[
-              '-mb-px border-b-2 px-4 py-2 text-sm font-medium transition-colors',
+              '-mb-px border-b-2 px-2 py-2 text-sm font-medium transition-colors sm:px-3',
               createMode === 'batch'
                 ? 'border-primary-500 text-primary-600 dark:text-primary-400'
                 : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'
@@ -426,6 +429,17 @@
             </svg>
             {{ t('admin.proxies.batchAdd') }}
           </button>
+          <button
+            type="button"
+            :disabled="submitting"
+            class="-mb-px border-b-2 px-2 py-2 text-sm font-medium transition-colors sm:px-3"
+            :class="createMode === 'nodes'
+              ? 'border-primary-500 text-primary-600 dark:text-primary-400'
+              : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400'"
+            @click="createMode = 'nodes'"
+          >
+            {{ t('admin.proxies.mihomo.importTab') }}
+          </button>
         </div>
         <ProxyAdBanner />
       </div>
@@ -442,16 +456,30 @@
           <input
             v-model="createForm.name"
             type="text"
-            required
+            :required="!isMihomo(createForm.protocol)"
             class="input"
-            :placeholder="t('admin.proxies.enterProxyName')"
+            :placeholder="t(isMihomo(createForm.protocol) ? 'admin.proxies.mihomo.autoName' : 'admin.proxies.enterProxyName')"
           />
         </div>
         <div>
           <label class="input-label">{{ t('admin.proxies.protocol') }}</label>
-          <Select v-model="createForm.protocol" :options="protocolSelectOptions" />
+          <Select v-model="createForm.protocol" :options="protocolSelectOptions" :disabled="submitting" />
         </div>
-        <div class="grid grid-cols-2 gap-4">
+        <div v-if="isMihomo(createForm.protocol)">
+          <label for="create-node-uri" class="input-label">{{ t('admin.proxies.mihomo.shareLink') }}</label>
+          <input
+            id="create-node-uri"
+            v-model="nodeLink"
+            type="password"
+            autocomplete="new-password"
+            class="input"
+            required
+            :disabled="submitting || !mihomoReady"
+            :placeholder="createForm.protocol + '://…'"
+          />
+          <p class="input-hint mt-1.5" role="status">{{ mihomoInfo }}</p>
+        </div>
+        <div v-else class="grid grid-cols-2 gap-4">
           <div>
             <label class="input-label">{{ t('admin.proxies.host') }}</label>
             <input
@@ -475,7 +503,7 @@
             />
           </div>
         </div>
-        <div>
+        <div v-if="!isMihomo(createForm.protocol)">
           <label class="input-label">{{ t('admin.proxies.username') }}</label>
           <input
             v-model="createForm.username"
@@ -484,7 +512,7 @@
             :placeholder="t('admin.proxies.optionalAuth')"
           />
         </div>
-        <div>
+        <div v-if="!isMihomo(createForm.protocol)">
           <label class="input-label">{{ t('admin.proxies.password') }}</label>
           <div class="relative">
             <input
@@ -539,6 +567,15 @@
         </div>
 
       </form>
+
+      <div v-else-if="createMode === 'nodes'" class="space-y-4">
+        <p class="input-hint" role="status">{{ mihomoInfo }}</p>
+        <MihomoImport
+          :disabled="!mihomoReady"
+          :submitting="submitting"
+          @select="selectedNodes = $event"
+        />
+      </div>
 
       <!-- Batch Add Form -->
       <div v-else class="space-y-5">
@@ -608,7 +645,7 @@
             v-if="createMode === 'standard'"
             type="submit"
             form="create-proxy-form"
-            :disabled="submitting"
+            :disabled="submitting || (isMihomo(createForm.protocol) && !mihomoReady)"
             class="btn btn-primary"
           >
             <svg
@@ -637,7 +674,7 @@
             v-else
             @click="handleBatchCreate"
             type="button"
-            :disabled="submitting || batchParseResult.valid === 0"
+            :disabled="submitting || !batchCount"
             class="btn btn-primary"
           >
             <svg
@@ -663,7 +700,7 @@
             {{
               submitting
                 ? t('admin.proxies.importing')
-                : t('admin.proxies.importProxies', { count: batchParseResult.valid })
+                : t('admin.proxies.importProxies', { count: batchCount })
             }}
           </button>
         </div>
@@ -687,11 +724,28 @@
           <label class="input-label">{{ t('admin.proxies.name') }}</label>
           <input v-model="editForm.name" type="text" required class="input" />
         </div>
-        <div>
-          <label class="input-label">{{ t('admin.proxies.protocol') }}</label>
-          <Select v-model="editForm.protocol" :options="protocolSelectOptions" />
+        <div v-if="isMihomo(editForm.protocol)">
+          <div class="mb-3 flex flex-wrap items-center gap-2">
+            <span class="badge badge-success">{{ editForm.protocol.toUpperCase() }}</span>
+            <code class="break-all text-xs text-gray-600 dark:text-gray-300">{{ addressOf(editForm) }}</code>
+          </div>
+          <label for="edit-node-uri" class="input-label">{{ t('admin.proxies.mihomo.replaceLink') }}</label>
+          <input
+            id="edit-node-uri"
+            v-model="nodeLink"
+            type="password"
+            autocomplete="new-password"
+            class="input"
+            :disabled="submitting || !mihomoReady"
+            :placeholder="t('admin.proxies.leaveEmptyToKeep')"
+          />
+          <p class="input-hint mt-1.5" role="status">{{ mihomoInfo }}</p>
         </div>
-        <div class="grid grid-cols-2 gap-4">
+        <div v-else>
+          <label class="input-label">{{ t('admin.proxies.protocol') }}</label>
+          <Select v-model="editForm.protocol" :options="nativeProtocolOptions" />
+        </div>
+        <div v-if="!isMihomo(editForm.protocol)" class="grid grid-cols-2 gap-4">
           <div>
             <label class="input-label">{{ t('admin.proxies.host') }}</label>
             <input v-model="editForm.host" type="text" required class="input" />
@@ -708,11 +762,11 @@
             />
           </div>
         </div>
-        <div>
+        <div v-if="!isMihomo(editForm.protocol)">
           <label class="input-label">{{ t('admin.proxies.username') }}</label>
           <input v-model="editForm.username" type="text" class="input" />
         </div>
-        <div>
+        <div v-if="!isMihomo(editForm.protocol)">
           <label class="input-label">{{ t('admin.proxies.password') }}</label>
           <div class="relative">
             <input
@@ -974,11 +1028,11 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { adminAPI } from '@/api/admin'
-import type { Proxy, ProxyAccountSummary, ProxyProtocol, ProxyQualityCheckResult } from '@/types'
+import type { Proxy, ProxyAccountSummary, ProxyProtocol, ProxyQualityCheckResult, MihomoNode, MihomoStatus, UpdateProxyRequest } from '@/types'
 import type { Column } from '@/components/common/types'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
@@ -988,6 +1042,8 @@ import BaseDialog from '@/components/common/BaseDialog.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ImportDataModal from '@/components/admin/proxy/ImportDataModal.vue'
+import MihomoImport from '@/components/admin/proxy/MihomoImport.vue'
+import { addressOf, isMihomo, mihomoOptions, nodeName } from '@/components/admin/proxy/mihomo'
 import Select from '@/components/common/Select.vue'
 import ProxyAdBanner from '@/components/common/ProxyAdBanner.vue'
 import Icon from '@/components/icons/Icon.vue'
@@ -1024,7 +1080,8 @@ const protocolOptions = computed(() => [
   { value: 'http', label: 'HTTP' },
   { value: 'https', label: 'HTTPS' },
   { value: 'socks5', label: 'SOCKS5' },
-  { value: 'socks5h', label: 'SOCKS5H' }
+  { value: 'socks5h', label: 'SOCKS5H' },
+  ...mihomoOptions,
 ])
 
 const statusOptions = computed(() => [
@@ -1035,11 +1092,16 @@ const statusOptions = computed(() => [
 ])
 
 // Form options
-const protocolSelectOptions = computed(() => [
+const nativeProtocolOptions = computed(() => [
   { value: 'http', label: t('admin.proxies.protocols.http') },
   { value: 'https', label: t('admin.proxies.protocols.https') },
   { value: 'socks5', label: t('admin.proxies.protocols.socks5') },
   { value: 'socks5h', label: t('admin.proxies.protocols.socks5h') }
+])
+
+const protocolSelectOptions = computed(() => [
+  ...nativeProtocolOptions.value,
+  ...mihomoOptions.map(({ value, label }) => ({ value, label: `${label} · Mihomo` })),
 ])
 
 const editStatusOptions = computed(() => [
@@ -1115,7 +1177,21 @@ const qualityReportProxy = ref<Proxy | null>(null)
 const qualityReport = ref<ProxyQualityCheckResult | null>(null)
 
 // Batch import state
-const createMode = ref<'standard' | 'batch'>('standard')
+const createMode = ref<'standard' | 'batch' | 'nodes'>('standard')
+const selectedNodes = ref<MihomoNode[]>([])
+const nodeLink = ref('')
+let nodePreview: AbortController | undefined
+const mihomoStatus = ref<MihomoStatus | null>(null)
+const statusPending = ref(false)
+const mihomoReady = computed(() => mihomoStatus.value?.enabled === true)
+const mihomoInfo = computed(() => {
+  if (statusPending.value) return t('admin.proxies.mihomo.checking')
+  if (!mihomoStatus.value) return t('admin.proxies.mihomo.unavailable')
+  if (!mihomoReady.value) return t('admin.proxies.mihomo.disabled')
+  if (mihomoStatus.value.error) return t('admin.proxies.mihomo.error')
+  if (mihomoStatus.value.running) return t('admin.proxies.mihomo.running', { count: mihomoStatus.value.nodes })
+  return t('admin.proxies.mihomo.ready')
+})
 const batchInput = ref('')
 const batchParseResult = reactive({
   total: 0,
@@ -1157,6 +1233,52 @@ const editForm = reactive({
   backup_proxy_id: null as number | null,
   expiry_warn_days: 7 as number,
 })
+
+const batchCount = computed(() => createMode.value === 'nodes' ? selectedNodes.value.length : batchParseResult.valid)
+
+watch([showCreateModal, showEditModal], async ([adding, editing], _, onCleanup) => {
+  if (!adding && !editing) return
+  let active = true
+  onCleanup(() => { active = false })
+  mihomoStatus.value = null
+  statusPending.value = true
+  try {
+    const data = await adminAPI.proxies.mihomoStatus()
+    if (active) mihomoStatus.value = data
+  } catch {
+    // Older servers may only support the native protocols.
+  } finally {
+    if (active) statusPending.value = false
+  }
+})
+
+watch([createMode, () => createForm.protocol], () => {
+  nodeLink.value = ''
+  selectedNodes.value = []
+}, { flush: 'sync' })
+
+async function resolveNode(protocol: ProxyProtocol): Promise<MihomoNode | null> {
+  const source = nodeLink.value.trim()
+  if (!mihomoReady.value || !source || /[\r\n]/.test(source) || /^https?:\/\//i.test(source)) {
+    appStore.showError(t('admin.proxies.mihomo.invalidLink'))
+    return null
+  }
+  const request = new AbortController()
+  nodePreview = request
+  try {
+    const { proxies: rows, invalid, duplicate } = await adminAPI.proxies.previewMihomo(source, request.signal)
+    if (request.signal.aborted) return null
+    if (rows.length === 1 && !invalid && !duplicate && rows[0].protocol === protocol && rows[0].password) {
+      return { ...rows[0], name: nodeName(rows[0]), username: '' }
+    }
+  } catch {
+    if (request.signal.aborted) return null
+  } finally {
+    nodePreview = undefined
+  }
+  appStore.showError(t('admin.proxies.mihomo.invalidLink'))
+  return null
+}
 
 const allProxiesForBackup = ref<Proxy[]>([])
 const loadBackupProxyOptions = async () => {
@@ -1264,7 +1386,10 @@ const handleSort = (key: string, order: 'asc' | 'desc') => {
 }
 
 const closeCreateModal = () => {
+  nodePreview?.abort()
   showCreateModal.value = false
+  nodeLink.value = ''
+  selectedNodes.value = []
   createMode.value = 'standard'
   createForm.name = ''
   createForm.protocol = 'http'
@@ -1362,15 +1487,20 @@ const parseBatchInput = () => {
 }
 
 const handleBatchCreate = async () => {
-  if (batchParseResult.valid === 0) return
+  if (submitting.value || !batchCount.value) return
+  const importingNodes = createMode.value === 'nodes'
 
   submitting.value = true
   try {
-    const result = await adminAPI.proxies.batchCreate(batchParseResult.proxies)
+    const result = await adminAPI.proxies.batchCreate(importingNodes ? selectedNodes.value : batchParseResult.proxies)
     const created = result.created || 0
     const skipped = result.skipped || 0
 
-    if (created > 0) {
+    if (importingNodes) {
+      const message = t('admin.proxies.mihomo.importSummary', { created, skipped })
+      if (created > 0) appStore.showSuccess(message)
+      else appStore.showInfo(message)
+    } else if (created > 0) {
       appStore.showSuccess(t('admin.proxies.batchImportSuccess', { created, skipped }))
     } else {
       appStore.showInfo(t('admin.proxies.batchImportAllSkipped', { skipped }))
@@ -1379,35 +1509,38 @@ const handleBatchCreate = async () => {
     closeCreateModal()
     loadProxies()
   } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.proxies.failedToImport'))
-    console.error('Error batch creating proxies:', error)
+    appStore.showError((!importingNodes && error.response?.data?.detail) || t('admin.proxies.failedToImport'))
   } finally {
     submitting.value = false
   }
 }
 
 const handleCreateProxy = async () => {
-  if (!createForm.name.trim()) {
+  if (submitting.value) return
+  const managed = isMihomo(createForm.protocol)
+  if (!managed && !createForm.name.trim()) {
     appStore.showError(t('admin.proxies.nameRequired'))
     return
   }
-  if (!createForm.host.trim()) {
+  if (!managed && !createForm.host.trim()) {
     appStore.showError(t('admin.proxies.hostRequired'))
     return
   }
-  if (createForm.port < 1 || createForm.port > 65535) {
+  if (!managed && (createForm.port < 1 || createForm.port > 65535)) {
     appStore.showError(t('admin.proxies.portInvalid'))
     return
   }
   submitting.value = true
   try {
+    const node = managed ? await resolveNode(createForm.protocol) : null
+    if (managed && (!node || !showCreateModal.value)) return
     await adminAPI.proxies.create({
-      name: createForm.name.trim(),
+      name: createForm.name.trim() || node?.name || '',
       protocol: createForm.protocol,
-      host: createForm.host.trim(),
-      port: createForm.port,
-      username: createForm.username.trim() || null,
-      password: createForm.password.trim() || null,
+      host: node?.host ?? createForm.host.trim(),
+      port: node?.port ?? createForm.port,
+      username: node?.username ?? (createForm.username.trim() || null),
+      password: node?.password ?? (createForm.password.trim() || null),
       expires_at: createForm.expires_at ? Math.floor(new Date(createForm.expires_at).getTime() / 1000) : null,
       fallback_mode: createForm.fallback_mode,
       backup_proxy_id: createForm.fallback_mode === 'proxy' ? createForm.backup_proxy_id : null,
@@ -1417,21 +1550,21 @@ const handleCreateProxy = async () => {
     closeCreateModal()
     loadProxies()
   } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.proxies.failedToCreate'))
-    console.error('Error creating proxy:', error)
+    appStore.showError((!managed && error.response?.data?.detail) || t('admin.proxies.failedToCreate'))
   } finally {
     submitting.value = false
   }
 }
 
 const handleEdit = (proxy: Proxy) => {
+  nodeLink.value = ''
   editingProxy.value = proxy
   editForm.name = proxy.name
   editForm.protocol = proxy.protocol
   editForm.host = proxy.host
   editForm.port = proxy.port
   editForm.username = proxy.username || ''
-  editForm.password = proxy.password || ''
+  editForm.password = isMihomo(proxy.protocol) ? '' : proxy.password || ''
   editForm.status = proxy.status === 'expired' ? 'inactive' : proxy.status
   editForm.expires_at = proxy.expires_at ? proxy.expires_at.slice(0, 10) : ''
   editForm.fallback_mode = proxy.fallback_mode || 'none'
@@ -1443,6 +1576,9 @@ const handleEdit = (proxy: Proxy) => {
 }
 
 const closeEditModal = () => {
+  nodePreview?.abort()
+  nodeLink.value = ''
+  editForm.password = ''
   showEditModal.value = false
   editingProxy.value = null
   editPasswordVisible.value = false
@@ -1450,7 +1586,9 @@ const closeEditModal = () => {
 }
 
 const handleUpdateProxy = async () => {
-  if (!editingProxy.value) return
+  if (submitting.value || !editingProxy.value) return
+  const id = editingProxy.value.id
+  const managed = isMihomo(editForm.protocol)
   if (!editForm.name.trim()) {
     appStore.showError(t('admin.proxies.nameRequired'))
     return
@@ -1466,13 +1604,13 @@ const handleUpdateProxy = async () => {
 
   submitting.value = true
   try {
-    const updateData: any = {
+    const updateData: UpdateProxyRequest = {
       name: editForm.name.trim(),
       protocol: editForm.protocol,
       host: editForm.host.trim(),
       port: editForm.port,
       username: editForm.username.trim(),
-      status: editForm.status,
+      status: editForm.status === 'expired' ? 'inactive' : editForm.status,
       expires_at: editForm.expires_at ? Math.floor(new Date(editForm.expires_at).getTime() / 1000) : null,
       fallback_mode: editForm.fallback_mode,
       backup_proxy_id: editForm.fallback_mode === 'proxy' ? editForm.backup_proxy_id : null,
@@ -1480,17 +1618,22 @@ const handleUpdateProxy = async () => {
     }
 
     // Only include password if user actually modified the field
-    if (editPasswordDirty.value) {
+    if (managed && nodeLink.value.trim()) {
+      const node = await resolveNode(editForm.protocol)
+      if (!node || editingProxy.value?.id !== id) return
+      updateData.host = node.host
+      updateData.port = node.port
+      updateData.password = node.password
+    } else if (!managed && editPasswordDirty.value) {
       updateData.password = editForm.password.trim()
     }
 
-    await adminAPI.proxies.update(editingProxy.value.id, updateData)
+    await adminAPI.proxies.update(id, updateData)
     appStore.showSuccess(t('admin.proxies.proxyUpdated'))
     closeEditModal()
     loadProxies()
   } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.proxies.failedToUpdate'))
-    console.error('Error updating proxy:', error)
+    appStore.showError((!managed && error.response?.data?.detail) || t('admin.proxies.failedToUpdate'))
   } finally {
     submitting.value = false
   }
@@ -2086,6 +2229,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  nodePreview?.abort()
   clearTimeout(searchTimeout)
   abortController?.abort()
   document.removeEventListener('click', closeCopyMenu)

@@ -61,6 +61,48 @@ func TestOpenAIWSConnPool_AcquireCleanupInterval(t *testing.T) {
 	require.Less(t, openAIWSAcquireCleanupInterval, openAIWSBackgroundSweepTicker)
 }
 
+func TestOpenAIWSConnPool_MihomoRouteRotation(t *testing.T) {
+	cfg := &config.Config{}
+	cfg.Gateway.OpenAIWS.MaxConnsPerAccount = 1
+	cfg.Gateway.OpenAIWS.MaxIdlePerAccount = 1
+	pool := newOpenAIWSConnPool(cfg)
+	t.Cleanup(pool.Close)
+	dialer := &openAIWSCountingDialer{}
+	pool.setClientDialerForTest(dialer)
+	req := openAIWSAcquireRequest{
+		Account:  &Account{ID: 99, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Concurrency: 1},
+		WSURL:    "wss://example.invalid/responses",
+		ProxyURL: "socks5h://sub2api:old@127.0.0.1:24011",
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	first, err := pool.Acquire(ctx, req)
+	require.NoError(t, err)
+	first.Release()
+
+	// Unchanged routes should still reuse a warm socket.
+	again, err := pool.Acquire(ctx, req)
+	require.NoError(t, err)
+	require.Same(t, first.conn, again.conn)
+	again.Release()
+
+	// A changed node keeps its port and gets new local credentials.
+	req.PreferredConnID = first.conn.id
+	req.ProxyURL = "socks5h://sub2api:new@127.0.0.1:24011"
+	req.ForcePreferredConn = true
+	stale, err := pool.Acquire(ctx, req)
+	if stale != nil {
+		stale.Release()
+	}
+	require.ErrorIs(t, err, errOpenAIWSPreferredConnUnavailable)
+	req.ForcePreferredConn = false
+	replacement, err := pool.Acquire(ctx, req)
+	require.NoError(t, err)
+	defer replacement.Release()
+	require.NotSame(t, first.conn, replacement.conn)
+	require.Equal(t, 2, dialer.DialCount())
+}
+
 func TestNormalizeOpenAIWSRoutingAffinityPrefersCanonicalAndSortsVariants(t *testing.T) {
 	headers := http.Header{
 		"X-CODEX-ROUTING-HINT": []string{" variant-uppercase "},

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/mihomo"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
 )
 
@@ -83,8 +84,14 @@ func (s *ProxyService) Create(ctx context.Context, req CreateProxyRequest) (*Pro
 		Status:   StatusActive,
 	}
 
+	if err := validateManagedProxy(proxy); err != nil {
+		return nil, err
+	}
 	if err := s.proxyRepo.Create(ctx, proxy); err != nil {
 		return nil, fmt.Errorf("create proxy: %w", err)
+	}
+	if mihomo.IsProtocol(proxy.Protocol) {
+		mihomo.Changed()
 	}
 
 	return proxy, nil
@@ -125,6 +132,7 @@ func (s *ProxyService) Update(ctx context.Context, id int64, req UpdateProxyRequ
 	}
 
 	// 更新字段
+	originalProtocol := proxy.Protocol
 	if req.Name != nil {
 		proxy.Name = *req.Name
 	}
@@ -153,8 +161,14 @@ func (s *ProxyService) Update(ctx context.Context, id int64, req UpdateProxyRequ
 		proxy.Status = *req.Status
 	}
 
+	if err := validateProxyTransition(originalProtocol, proxy); err != nil {
+		return nil, err
+	}
 	if err := s.proxyRepo.Update(ctx, proxy); err != nil {
 		return nil, fmt.Errorf("update proxy: %w", err)
+	}
+	if mihomo.IsProtocol(proxy.Protocol) {
+		mihomo.Changed()
 	}
 
 	return proxy, nil
@@ -171,6 +185,7 @@ func (s *ProxyService) Delete(ctx context.Context, id int64) error {
 	if err := s.proxyRepo.Delete(ctx, id); err != nil {
 		return fmt.Errorf("delete proxy: %w", err)
 	}
+	mihomo.Changed()
 
 	return nil
 }

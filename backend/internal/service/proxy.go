@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"strconv"
 	"time"
+
+	"github.com/Wei-Shaw/sub2api/internal/pkg/mihomo"
 )
 
 const (
@@ -40,6 +42,12 @@ func (p *Proxy) IsExpired(now time.Time) bool {
 }
 
 func (p *Proxy) URL() string {
+	if mihomo.IsProtocol(p.Protocol) {
+		if !p.IsActive() || p.IsExpired(time.Now()) {
+			return mihomo.UnavailableURL
+		}
+		return mihomo.LocalURL(p.mihomoEntry())
+	}
 	u := &url.URL{
 		Scheme: p.Protocol,
 		Host:   net.JoinHostPort(p.Host, strconv.Itoa(p.Port)),

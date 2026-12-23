@@ -189,6 +189,41 @@ func TestContentModerationProxyURLResolutionCached(t *testing.T) {
 	}
 }
 
+func TestContentModerationMihomoCacheRejectsStaleListener(t *testing.T) {
+	p := &Proxy{ID: 3, Status: StatusActive, Protocol: "ss", Host: "relay.invalid", Port: 8443}
+	repo := &contentModerationTestProxyRepo{proxies: map[int64]*Proxy{3: p}}
+	svc := NewContentModerationService(nil, nil, nil, nil, nil, repo, nil, nil)
+	entry := p.mihomoEntry()
+	svc.moderationProxyCache.Store(&moderationProxyURLCacheEntry{
+		proxyID: 3, managed: &entry, url: "socks5h://127.0.0.1:24003",
+		client: &http.Client{}, expiresAt: time.Now().Add(time.Minute),
+	})
+	cfg := &ContentModerationConfig{ProxyID: moderationProxyIDPtr(3)}
+	for i := 0; i < 2; i++ {
+		if client, err := svc.moderationHTTPClient(context.Background(), cfg); err == nil || client != nil {
+			t.Fatal("a stale managed route was reused")
+		}
+	}
+	if repo.getCalls.Load() != 2 {
+		t.Fatal("unavailable listeners must not be cached")
+	}
+}
+
+func TestContentModerationUnavailableMihomoProxyIsNotCached(t *testing.T) {
+	proxyRepo := &contentModerationTestProxyRepo{proxies: map[int64]*Proxy{
+		7: {ID: 7, Protocol: "ss", Host: "example.invalid", Port: 443, Status: StatusActive},
+	}}
+	svc := NewContentModerationService(nil, nil, nil, nil, nil, proxyRepo, nil, nil)
+	cfg := defaultContentModerationConfig()
+	cfg.ProxyID = moderationProxyIDPtr(7)
+	if client, err := svc.moderationHTTPClient(context.Background(), cfg); err == nil || client != nil {
+		t.Fatal("an unavailable listener must fail before returning an HTTP client")
+	}
+	if entry := svc.moderationProxyCache.Load(); entry != nil {
+		t.Fatal("an unavailable listener must not be cached during recovery")
+	}
+}
+
 // UpdateConfig 的 proxy_id 语义：>0 设置、nil 保持、<=0 清除；配置视图回显。
 func TestContentModerationUpdateConfigProxyIDSemantics(t *testing.T) {
 	settingRepo := &contentModerationTestSettingRepo{values: map[string]string{}}

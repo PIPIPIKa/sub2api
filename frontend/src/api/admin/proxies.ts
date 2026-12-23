@@ -12,7 +12,9 @@ import type {
   UpdateProxyRequest,
   PaginatedResponse,
   AdminDataPayload,
-  AdminDataImportResult
+  AdminDataImportResult,
+  MihomoPreview,
+  MihomoStatus
 } from '@/types'
 
 function assertProxyArray(value: unknown): asserts value is Proxy[] {
@@ -83,6 +85,21 @@ export async function getAllWithCount(): Promise<Proxy[]> {
  */
 export async function getById(id: number): Promise<Proxy> {
   const { data } = await apiClient.get<Proxy>(`/admin/proxies/${id}`)
+  return data
+}
+
+export async function mihomoStatus(): Promise<MihomoStatus> {
+  const { data } = await apiClient.get<MihomoStatus>('/admin/proxies/mihomo/status')
+  if (typeof data?.enabled !== 'boolean') throw new Error('Invalid Mihomo status')
+  return data
+}
+
+// A subscription URL may itself contain credentials. Keep it out of query strings.
+export async function previewMihomo(password: string, signal?: AbortSignal): Promise<MihomoPreview> {
+  const { data } = await apiClient.post<MihomoPreview>(
+    '/admin/proxies/mihomo/preview', { password }, { signal }
+  )
+  if (!Array.isArray(data?.proxies)) throw new Error('Invalid Mihomo preview')
   return data
 }
 
@@ -204,6 +221,7 @@ export async function getProxyAccounts(id: number): Promise<ProxyAccountSummary[
  */
 export async function batchCreate(
   proxies: Array<{
+    name?: string
     protocol: string
     host: string
     port: number
@@ -265,6 +283,8 @@ export async function importData(payload: {
 }
 
 export const proxiesAPI = {
+  mihomoStatus,
+  previewMihomo,
   list,
   getAll,
   getAllWithCount,

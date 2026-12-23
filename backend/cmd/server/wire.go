@@ -25,6 +25,7 @@ import (
 )
 
 type Application struct {
+	Proxies       service.ProxyRepository
 	Server        *http.Server
 	PromptAudit   *securityaudit.PromptService
 	PluginManager *service.PluginManager
@@ -58,7 +59,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 		provideCleanup,
 
 		// Application struct
-		wire.Struct(new(Application), "Server", "PromptAudit", "PluginManager", "Cleanup"),
+		wire.Struct(new(Application), "Proxies", "Server", "PromptAudit", "PluginManager", "Cleanup"),
 	)
 	return nil, nil
 }

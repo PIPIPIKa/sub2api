@@ -162,6 +162,28 @@ export default {
       // Batch import
       standardAdd: '标准添加',
       batchAdd: '快捷添加',
+      mihomo: {
+        importTab: '节点与订阅',
+        source: '节点链接或 HTTPS 订阅地址',
+        sourcePlaceholder: '粘贴一个订阅地址，或每行粘贴一条节点链接',
+        sourceHint: '支持 SS、VMess、VLESS、Trojan、Hysteria2 和 TUIC。可粘贴明文、Base64 或不跳转的公网 HTTPS 地址。每次最多 256 条、1 MiB，订阅变更后需重新导入。',
+        shareLink: '节点分享链接',
+        replaceLink: '替换同协议节点链接（可选）',
+        autoName: '留空使用节点名称',
+        preview: '解析并预览',
+        parsing: '正在解析…',
+        selected: '已选 {count} / {total}',
+        empty: '没有可导入的节点，请检查链接和协议。',
+        previewFailed: '解析失败，请检查链接格式和订阅地址的可访问性。',
+        invalidLink: '请粘贴与所选协议一致的单条有效节点链接。',
+        importSummary: '已导入 {created} 个节点，跳过 {skipped} 个',
+        checking: '正在检查 Mihomo 状态…',
+        unavailable: '无法获取 Mihomo 状态，请确认服务端已升级并重试。',
+        disabled: '服务端尚未启用 Mihomo，请联系管理员配置。',
+        error: 'Mihomo 运行异常，请检查服务端配置。',
+        running: 'Mihomo 运行中，已加载 {count} 个节点。',
+        ready: 'Mihomo 已启用，将在节点生效后启动。'
+      },
       batchInput: '代理列表',
       batchInputPlaceholder:
         "每行输入一个代理，支持以下格式：\nsocks5://user:pass{'@'}192.168.1.1:1080\nhttp://192.168.1.1:8080\nhttps://user:pass{'@'}proxy.example.com:443",

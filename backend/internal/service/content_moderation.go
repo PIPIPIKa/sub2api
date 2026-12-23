@@ -21,6 +21,7 @@ import (
 	"time"
 
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/mihomo"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
 	"golang.org/x/sync/singleflight"
 )
@@ -2125,6 +2126,14 @@ type moderationProxyURLCacheEntry struct {
 	url       string
 	client    *http.Client
 	expiresAt time.Time
+	managed   *mihomo.Entry
+}
+
+func (e *moderationProxyURLCacheEntry) valid(proxyID int64, now time.Time) bool {
+	// A reload or core restart rotates credentials even when the ID and
+	// listener port stay the same. Never reuse an old tunnel across changes.
+	return e != nil && e.proxyID == proxyID && now.Before(e.expiresAt) &&
+		(e.managed == nil || mihomo.LocalURL(*e.managed) == e.url)
 }
 
 const contentModerationProxyURLCacheTTL = time.Minute
@@ -2140,7 +2149,7 @@ func (s *ContentModerationService) moderationHTTPClient(ctx context.Context, cfg
 		return s.httpClient, nil
 	}
 	now := time.Now()
-	if prev := s.moderationProxyCache.Load(); prev != nil && prev.proxyID == *cfg.ProxyID && now.Before(prev.expiresAt) && prev.client != nil {
+	if prev := s.moderationProxyCache.Load(); prev.valid(*cfg.ProxyID, now) && prev.client != nil {
 		return prev.client, nil
 	}
 	proxyURL, err := s.resolveModerationProxyURL(ctx, *cfg.ProxyID)
@@ -2152,12 +2161,9 @@ func (s *ContentModerationService) moderationHTTPClient(ctx context.Context, cfg
 		return nil, err
 	}
 	if cur := s.moderationProxyCache.Load(); cur != nil && cur.proxyID == *cfg.ProxyID && cur.url == proxyURL {
-		s.moderationProxyCache.CompareAndSwap(cur, &moderationProxyURLCacheEntry{
-			proxyID:   cur.proxyID,
-			url:       cur.url,
-			client:    client,
-			expiresAt: cur.expiresAt,
-		})
+		updated := *cur
+		updated.client = client
+		s.moderationProxyCache.CompareAndSwap(cur, &updated)
 	}
 	return client, nil
 }
@@ -2165,7 +2171,7 @@ func (s *ContentModerationService) moderationHTTPClient(ctx context.Context, cfg
 func (s *ContentModerationService) resolveModerationProxyURL(ctx context.Context, proxyID int64) (string, error) {
 	now := time.Now()
 	prev := s.moderationProxyCache.Load()
-	if prev != nil && prev.proxyID == proxyID && now.Before(prev.expiresAt) {
+	if prev.valid(proxyID, now) {
 		return prev.url, nil
 	}
 	if s.proxyRepo == nil {
@@ -2183,6 +2189,9 @@ func (s *ContentModerationService) resolveModerationProxyURL(ctx context.Context
 			"expired", px.IsExpired(now))
 	}
 	proxyURL := px.URL()
+	if proxyURL == mihomo.UnavailableURL {
+		return "", errors.New("moderation proxy listener unavailable")
+	}
 	if prev == nil || prev.proxyID != proxyID || prev.url != proxyURL {
 		// 不打印完整 URL（可能含认证信息），仅记录可定位的地址。
 		slog.Info("content_moderation.proxy_enabled",
@@ -2190,11 +2199,19 @@ func (s *ContentModerationService) resolveModerationProxyURL(ctx context.Context
 			"proxy_name", px.Name,
 			"proxy_addr", fmt.Sprintf("%s://%s:%d", px.Protocol, px.Host, px.Port))
 	}
-	s.moderationProxyCache.Store(&moderationProxyURLCacheEntry{
+	cached := &moderationProxyURLCacheEntry{
 		proxyID:   proxyID,
 		url:       proxyURL,
 		expiresAt: now.Add(contentModerationProxyURLCacheTTL),
-	})
+	}
+	if mihomo.IsProtocol(px.Protocol) {
+		entry := px.mihomoEntry()
+		cached.managed = &entry
+		if px.ExpiresAt != nil && px.ExpiresAt.Before(cached.expiresAt) {
+			cached.expiresAt = *px.ExpiresAt
+		}
+	}
+	s.moderationProxyCache.Store(cached)
 	return proxyURL, nil
 }
 

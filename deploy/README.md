@@ -26,6 +26,7 @@ This directory contains files for deploying Sub2API on Linux servers and Apple-s
 | `sub2api.service` | Systemd service unit file |
 | `sub2api-datamanagementd.service` | datamanagementd systemd service unit file |
 | `DATAMANAGEMENTD_CN.md` | datamanagementd 部署与联动说明（中文） |
+| [mihomo/README.md](mihomo/README.md) | Optional Mihomo integration for SS, VMess, VLESS, Trojan, Hysteria2 and TUIC proxies |
 | `config.example.yaml` | Example configuration file |
 | `EDGE_SECURITY.md` | Reverse proxy, CDN/WAF, trusted proxy, and ingress hardening guide |
 

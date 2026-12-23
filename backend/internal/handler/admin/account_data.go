@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 	"log/slog"
 
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/mihomo"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/openai"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -94,7 +96,20 @@ type DataImportError struct {
 }
 
 func buildProxyKey(protocol, host string, port int, username, password string) string {
+	if mihomo.IsProtocol(protocol) {
+		// Backup references and import errors must not expose the share URI.
+		return fmt.Sprintf("mihomo-%x", sha256.Sum256([]byte(strings.TrimSpace(password))))
+	}
 	return fmt.Sprintf("%s|%s|%d|%s|%s", strings.TrimSpace(protocol), strings.TrimSpace(host), port, strings.TrimSpace(username), strings.TrimSpace(password))
+}
+
+func (p DataProxy) importKey() string {
+	// A managed reference must match its link. Never reuse a native proxy
+	// selected by a caller-provided key, or reflect a URI in import errors.
+	if p.ProxyKey == "" || mihomo.IsProtocol(p.Protocol) || strings.HasPrefix(p.ProxyKey, "mihomo-") || strings.Contains(p.ProxyKey, "://") {
+		return buildProxyKey(p.Protocol, p.Host, p.Port, p.Username, p.Password)
+	}
+	return p.ProxyKey
 }
 
 func (h *AccountHandler) ExportData(c *gin.Context) {
@@ -270,10 +285,7 @@ func (h *AccountHandler) importData(ctx context.Context, req DataImportRequest) 
 
 	for i := range dataPayload.Proxies {
 		item := dataPayload.Proxies[i]
-		key := item.ProxyKey
-		if key == "" {
-			key = buildProxyKey(item.Protocol, item.Host, item.Port, item.Username, item.Password)
-		}
+		key := item.importKey()
 		if err := validateDataProxy(item); err != nil {
 			result.ProxyFailed++
 			result.Errors = append(result.Errors, DataImportError{
@@ -422,10 +434,9 @@ func (h *AccountHandler) importData(ctx context.Context, req DataImportRequest) 
 			} else {
 				result.AccountFailed++
 				result.Errors = append(result.Errors, DataImportError{
-					Kind:     "account",
-					Name:     item.Name,
-					ProxyKey: *item.ProxyKey,
-					Message:  "proxy_key not found",
+					Kind:    "account",
+					Name:    item.Name,
+					Message: "proxy_key not found",
 				})
 				continue
 			}
@@ -668,7 +679,12 @@ func validateDataProxy(item DataProxy) error {
 	switch item.Protocol {
 	case "http", "https", "socks5", "socks5h":
 	default:
-		return fmt.Errorf("proxy protocol is invalid: %s", item.Protocol)
+		if !mihomo.IsProtocol(item.Protocol) {
+			return fmt.Errorf("proxy protocol is invalid: %s", item.Protocol)
+		}
+		if _, err := (mihomo.Entry{Protocol: item.Protocol, Host: item.Host, Port: item.Port, Raw: item.Password}).Validate(); err != nil || item.Username != "" {
+			return errors.New("invalid managed proxy")
+		}
 	}
 	if item.Status != "" {
 		normalizedStatus := normalizeProxyStatus(item.Status)
